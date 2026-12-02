@@ -8,6 +8,7 @@ export default function Garment({
   index,
   state, // 'active' | 'leaving' | 'rest'
   basis,
+  drop,
   swing,
   jitter,
   label,
@@ -21,6 +22,7 @@ export default function Garment({
       data-state={state}
       style={{
         flexBasis: `${basis}px`,
+        '--drop': `${drop}px`,
         '--swing': `${swing}deg`,
         '--jitter-y': `${jitter.rotateY}deg`,
         '--jitter-z': `${jitter.tilt}deg`,

@@ -1,9 +1,6 @@
 :root {
   --verde-profundo: #052520;
   --fundo: #f8f4ea; /* branco quente, tingido de areia (sem cinza) */
-  --metal-1: #f4efe2;
-  --metal-2: #b9b4a3;
-  --metal-3: #7d7a6c;
 }
 
 * { box-sizing: border-box; }
@@ -50,40 +47,21 @@ body::before {
 .vv-rail {
   position: relative;
   width: max(100%, calc(var(--bar-length) + 48px));
-  height: calc(var(--H) + var(--W) * 0.25);
+  height: calc(var(--H) + var(--bar-top) + var(--bar-height) * 0.7);
   margin: 0 auto;
 }
 
-/* ---------- Barra metálica ---------- */
+/* ---------- Barra: galho com suportes (imagem) ---------- */
 .vv-bar {
   position: absolute;
   left: 50%;
-  top: calc(var(--W) * 0.12);
+  top: var(--bar-top);
   width: var(--bar-length);
-  height: calc(var(--W) * 0.024);
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-}
-.vv-bar__tube {
-  flex: 1;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    var(--metal-2) 0%,
-    var(--metal-1) 28%,
-    #fffdf6 38%,
-    var(--metal-2) 62%,
-    var(--metal-3) 100%
-  );
-}
-.vv-bar__mount {
-  flex: none;
-  width: calc(var(--W) * 0.03);
-  height: calc(var(--W) * 0.09);
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--metal-2), var(--metal-1) 45%, var(--metal-3));
+  height: var(--bar-height);
+  transform: translateX(-50%);
+  display: block;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* ---------- Trilho das peças ---------- */
@@ -91,7 +69,7 @@ body::before {
   position: absolute;
   left: 50%;
   /* o ponto de apoio do gancho coincide com o centro da barra */
-  top: calc(var(--W) * 0.12 - var(--anchor-y));
+  top: calc(var(--bar-top) - var(--anchor-y));
   transform: translateX(-50%);
   display: flex;
   width: max-content;
@@ -129,6 +107,9 @@ body::before {
   margin-left: calc(var(--W) * -0.5);
   pointer-events: none;
   transform-style: preserve-3d;
+  /* acompanha a ondulação do galho conforme a peça se desloca */
+  transform: translateY(var(--drop));
+  transition: transform var(--dur) var(--ease);
 }
 
 /* Balanço das peças empurradas, com pivô no gancho */

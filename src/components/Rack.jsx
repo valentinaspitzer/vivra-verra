@@ -29,7 +29,8 @@ function useGarmentSize() {
     const ratio = IMAGE_FORMAT.width / IMAGE_FORMAT.height;
     const n = RACK.garmentCount;
     const { rest, neighbor, active } = RACK.spacing;
-    const openUnits = (n - 3) * rest + 2 * neighbor + active + 2 * RACK.barOverhang;
+    const [u0, u1] = RACK.bar.usable;
+    const openUnits = ((n - 3) * rest + 2 * neighbor + active + 2 * RACK.barOverhang) / (u1 - u0);
     const fitH = (vw * 0.94) / openUnits / ratio;
     if (vw >= 760) H = Math.max(Math.min(H, fitH), 220);
     return { H, W: H * ratio };
@@ -78,7 +79,7 @@ export default function Rack() {
   );
 
   const srcs = useMemo(
-    () => [...new Set(catalog.flatMap((g) => [g.images.profile, g.images.back].filter(Boolean)))],
+    () => [RACK.bar.src, ...new Set(catalog.flatMap((g) => [g.images.profile, g.images.back].filter(Boolean)))],
     []
   );
   const ready = usePreload(srcs);
@@ -217,13 +218,30 @@ export default function Rack() {
 
   const restTotal = count * RACK.spacing.rest * W;
   const openTotal = widths(Math.floor(count / 2)).reduce((s, w) => s + w, 0);
-  const barLength = Math.max(openTotal, restTotal) + 2 * RACK.barOverhang * W;
+  const { bar } = RACK;
+  const barLength = (Math.max(openTotal, restTotal) + 2 * RACK.barOverhang * W) / (bar.usable[1] - bar.usable[0]);
+  const barHeight = (barLength * bar.height) / bar.width;
+  const barTop = W * 0.04;
+
+  // Altura da borda superior do galho num ponto x (px a partir do centro).
+  const branchTopAt = (x) => {
+    const pts = bar.topProfile;
+    const u = Math.min(1, Math.max(0, 0.5 + x / barLength)) * (pts.length - 1);
+    const i = Math.min(pts.length - 2, Math.floor(u));
+    const f = u - i;
+    return (pts[i] * (1 - f) + pts[i + 1] * f) * barHeight;
+  };
+  // O gancho apoia por cima do galho: o centro da curva fica um pouco abaixo da borda.
+  const hookSink = 0.0105 * H;
+  const slotCenters = centers(active);
   const { anchor } = IMAGE_FORMAT;
 
   const cssVars = {
     '--W': `${W}px`,
     '--H': `${H}px`,
     '--bar-length': `${barLength}px`,
+    '--bar-height': `${barHeight}px`,
+    '--bar-top': `${barTop}px`,
     '--anchor-x': `${anchor.x * 100}%`,
     '--anchor-y': `${anchor.y * H}px`,
     '--dur': `${reduceMotion ? 1 : RACK.durationMs}ms`,
@@ -244,11 +262,7 @@ export default function Rack() {
           data-settling={settling}
           onClick={(e) => e.target === e.currentTarget && changeActive(null)}
         >
-          <div className="vv-bar" aria-hidden="true">
-            <span className="vv-bar__mount vv-bar__mount--left" />
-            <span className="vv-bar__tube" />
-            <span className="vv-bar__mount vv-bar__mount--right" />
-          </div>
+          <img className="vv-bar" src={bar.src} alt="" aria-hidden="true" draggable="false" />
           <div className="vv-track">
             {items.map((it, i) => (
               <Garment
@@ -258,6 +272,7 @@ export default function Rack() {
                 jitter={it.jitter}
                 swing={swings[i] || 0}
                 basis={widths(active)[i]}
+                drop={branchTopAt(slotCenters[i]) + hookSink}
                 state={i === active ? 'active' : i === leaving ? 'leaving' : 'rest'}
                 label={`Camiseta ${i + 1}`}
                 onTap={onTap}

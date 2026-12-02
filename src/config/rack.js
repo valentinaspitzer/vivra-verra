@@ -16,6 +16,18 @@ export const RACK = {
   // Comprimento extra da barra além das peças (em W, somado nos dois lados).
   barOverhang: 0.25,
 
+  // Imagem da barra (galho com suportes). Recorte justo, fundo transparente.
+  //  usable: trecho entre os suportes onde as peças podem pendurar (fração da largura)
+  //  topProfile: borda superior da madeira ao longo da largura (fração da altura),
+  //    para que cada gancho apoie exatamente sobre o galho ondulado.
+  bar: {
+    src: '/perchero/rama.png',
+    width: 2059,
+    height: 190,
+    usable: [0.06, 0.94],
+    topProfile: [0.742, 0.68, 0.68, 0.68, 0.679, 0.668, 0.658, 0.642, 0.642, 0.642, 0.647, 0.668, 0.689, 0.705, 0.705, 0.7, 0.684, 0.679, 0.674, 0.674, 0.668, 0.658, 0.653, 0.642, 0.626, 0.611, 0.605, 0.626, 0.642, 0.658, 0.663, 0.668, 0.674, 0.684, 0.689, 0.7, 0.695, 0.684, 0.689, 0.684, 0.668, 0.653, 0.632, 0.621, 0.621, 0.642, 0.663, 0.679, 0.684, 0.679, 0.679, 0.674, 0.663, 0.658, 0.658, 0.663, 0.668, 0.668, 0.663, 0.658, 0.663, 0.663, 0.663, 0.663, 0.747],
+  },
+
   // Rotação: ângulo (graus) em que as costas ficam "escondidas" no repouso.
   restAngle: 66,
 
