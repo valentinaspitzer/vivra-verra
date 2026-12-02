@@ -1,0 +1,272 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Garment from './Garment.jsx';
+import { RACK } from '../config/rack.js';
+import { garments as catalog, IMAGE_FORMAT } from '../data/catalog.js';
+
+// Gerador pseudoaleatório determinístico (mesma "bagunça" a cada carga).
+function seeded(i) {
+  const x = Math.sin((i + 1) * 9301.7) * 49297.3;
+  return x - Math.floor(x) - 0.5; // -0.5 … 0.5
+}
+
+function slotWidths(count, active, W) {
+  const { rest, neighbor, active: act } = RACK.spacing;
+  return Array.from({ length: count }, (_, i) => {
+    if (active == null) return rest * W;
+    if (i === active) return act * W;
+    if (Math.abs(i - active) === 1) return neighbor * W;
+    return rest * W;
+  });
+}
+
+function useGarmentSize() {
+  const calc = () => {
+    const { viewport, min, max } = RACK.garmentHeight;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    let H = Math.min(max, Math.max(min, vh * viewport));
+    // No desktop, garantir que o perchero aberto caiba na largura.
+    const ratio = IMAGE_FORMAT.width / IMAGE_FORMAT.height;
+    const n = RACK.garmentCount;
+    const { rest, neighbor, active } = RACK.spacing;
+    const openUnits = (n - 3) * rest + 2 * neighbor + active + 2 * RACK.barOverhang;
+    const fitH = (vw * 0.94) / openUnits / ratio;
+    if (vw >= 760) H = Math.max(Math.min(H, fitH), 220);
+    return { H, W: H * ratio };
+  };
+  const [size, setSize] = useState(calc);
+  useEffect(() => {
+    const onResize = () => setSize(calc());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return size;
+}
+
+function usePreload(srcs) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Promise.all(
+      srcs.map(
+        (src) =>
+          new Promise((resolve) => {
+            const img = new Image();
+            img.src = src;
+            (img.decode ? img.decode() : Promise.resolve()).then(resolve, resolve);
+          })
+      )
+    ).then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, [srcs.join('|')]);
+  return ready;
+}
+
+export default function Rack() {
+  const { H, W } = useGarmentSize();
+  const count = RACK.garmentCount;
+
+  const items = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        garment: catalog[i % catalog.length],
+        jitter: { rotateY: seeded(i) * 2 * RACK.jitter.rotateY, tilt: seeded(i + 50) * 2 * RACK.jitter.tilt },
+      })),
+    [count]
+  );
+
+  const srcs = useMemo(
+    () => [...new Set(catalog.flatMap((g) => [g.images.profile, g.images.back].filter(Boolean)))],
+    []
+  );
+  const ready = usePreload(srcs);
+
+  const [active, setActive] = useState(null);
+  const [leaving, setLeaving] = useState(null);
+  const [swings, setSwings] = useState(() => Array(count).fill(0));
+  const [settling, setSettling] = useState(false);
+  const railRef = useRef(null);
+  const activeRef = useRef(null);
+  const timers = useRef({});
+
+  const reduceMotion = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    []
+  );
+
+  const widths = useCallback((a) => slotWidths(count, a, W), [count, W]);
+
+  const centers = useCallback(
+    (a) => {
+      const ws = widths(a);
+      const total = ws.reduce((s, w) => s + w, 0);
+      let x = -total / 2;
+      return ws.map((w) => {
+        const c = x + w / 2;
+        x += w;
+        return c;
+      });
+    },
+    [widths]
+  );
+
+  // Troca a peça ativa: calcula o "empurrão" de cada vizinha para o balanço.
+  const changeActive = useCallback(
+    (next) => {
+      const prev = activeRef.current;
+      if (next === prev) return;
+      activeRef.current = next;
+      setActive(next);
+
+      clearTimeout(timers.current.leave);
+      if (prev != null) {
+        setLeaving(prev);
+        timers.current.leave = setTimeout(() => setLeaving(null), RACK.durationMs);
+      }
+
+      if (reduceMotion) return;
+      const before = centers(prev);
+      const after = centers(next);
+      const { max, strength } = RACK.swing;
+      setSettling(false);
+      setSwings(
+        before.map((b, i) => {
+          if (i === next || i === prev) return 0;
+          const d = ((after[i] - b) / W) * strength;
+          return Math.max(-max, Math.min(max, d));
+        })
+      );
+      clearTimeout(timers.current.settle);
+      timers.current.settle = setTimeout(() => {
+        setSettling(true);
+        setSwings(Array(count).fill(0));
+      }, RACK.durationMs * 0.55);
+    },
+    [centers, count, W, reduceMotion]
+  );
+
+  useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
+
+  // Hover calculado sobre o layout FINAL (não o animado): o deslocamento das
+  // peças nunca ativa outra peça sem que o cursor se mova.
+  const hitTest = useCallback(
+    (clientX, clientY) => {
+      const rail = railRef.current;
+      if (!rail) return null;
+      const r = rail.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const top = r.top + rail.querySelector('.vv-track').offsetTop;
+      if (clientY < top - H * 0.04 || clientY > top + H * 0.98) return null;
+
+      const find = (a) => {
+        const ws = widths(a);
+        const total = ws.reduce((s, w) => s + w, 0);
+        let x = cx - total / 2;
+        if (clientX < x || clientX > x + total) return null;
+        for (let i = 0; i < ws.length; i++) {
+          if (clientX < x + ws[i]) return i;
+          x += ws[i];
+        }
+        return null;
+      };
+
+      // Ponto fixo: a peça escolhida deve continuar sob o cursor no layout dela.
+      let a = activeRef.current;
+      for (let k = 0; k < 6; k++) {
+        const hit = find(a);
+        if (hit === a) return a;
+        if (hit == null) return null;
+        a = hit;
+      }
+      return a;
+    },
+    [widths, H]
+  );
+
+  const onPointerMove = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    changeActive(hitTest(e.clientX, e.clientY));
+  };
+  const onPointerLeave = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    changeActive(null);
+  };
+
+  // Toque (mobile): toca para girar; toca de novo para soltar.
+  const onTap = (i) => {
+    if (window.matchMedia('(hover: hover)').matches) return;
+    changeActive(activeRef.current === i ? null : i);
+  };
+
+  // Em telas estreitas o perchero rola: começa centralizado.
+  useEffect(() => {
+    const stage = railRef.current?.parentElement;
+    if (stage) stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
+  }, [W]);
+
+  // Centraliza a peça ativa quando o perchero rola (telas estreitas).
+  useEffect(() => {
+    const stage = railRef.current?.parentElement;
+    if (!stage || active == null || stage.scrollWidth <= stage.clientWidth) return;
+    const railW = railRef.current.offsetWidth;
+    const target = railW / 2 + centers(active)[active] - stage.clientWidth / 2;
+    stage.scrollTo({ left: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [active, centers, reduceMotion]);
+
+  const restTotal = count * RACK.spacing.rest * W;
+  const openTotal = widths(Math.floor(count / 2)).reduce((s, w) => s + w, 0);
+  const barLength = Math.max(openTotal, restTotal) + 2 * RACK.barOverhang * W;
+  const { anchor } = IMAGE_FORMAT;
+
+  const cssVars = {
+    '--W': `${W}px`,
+    '--H': `${H}px`,
+    '--bar-length': `${barLength}px`,
+    '--anchor-x': `${anchor.x * 100}%`,
+    '--anchor-y': `${anchor.y * H}px`,
+    '--dur': `${reduceMotion ? 1 : RACK.durationMs}ms`,
+    '--fade': `${reduceMotion ? 160 : RACK.durationMs}ms`,
+    '--ease': RACK.easing,
+    '--rest-angle': `${RACK.restAngle}deg`,
+    '--perspective': `${W * RACK.perspective}px`,
+    '--settle': `${RACK.swing.settleMs}ms`,
+  };
+
+  return (
+    <main className="vv-page" data-ready={ready}>
+      <div className="vv-stage" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
+        <div
+          className="vv-rail"
+          ref={railRef}
+          style={cssVars}
+          data-settling={settling}
+          onClick={(e) => e.target === e.currentTarget && changeActive(null)}
+        >
+          <div className="vv-bar" aria-hidden="true">
+            <span className="vv-bar__mount vv-bar__mount--left" />
+            <span className="vv-bar__tube" />
+            <span className="vv-bar__mount vv-bar__mount--right" />
+          </div>
+          <div className="vv-track">
+            {items.map((it, i) => (
+              <Garment
+                key={i}
+                index={i}
+                garment={it.garment}
+                jitter={it.jitter}
+                swing={swings[i] || 0}
+                basis={widths(active)[i]}
+                state={i === active ? 'active' : i === leaving ? 'leaving' : 'rest'}
+                label={`Camiseta ${i + 1}`}
+                onTap={onTap}
+                onFocus={(idx, e) => e.target.matches(':focus-visible') && changeActive(idx)}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
