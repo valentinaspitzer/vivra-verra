@@ -1,6 +1,7 @@
 node_modules
 dist
-dist-single
 .DS_Store
 .vercel
 *.local
+.env
+.env.*
