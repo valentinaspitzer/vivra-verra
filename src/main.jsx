@@ -1,10 +1,13 @@
-import React from 'react';
-import { createRoot } from 'react-dom/client';
-import Rack from './components/Rack.jsx';
-import './styles/rack.css';
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App.jsx'
+import './styles/base.css'
+import './styles/rack.css'
+import './styles/ui.css'
+import './styles/pages.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <Rack />
+    <App />
   </React.StrictMode>
-);
+)

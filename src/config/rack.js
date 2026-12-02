@@ -1,11 +1,8 @@
 // Todos os ajustes do perchero num só lugar.
 // Medidas relativas usam a LARGURA da peça (W) como unidade.
 export const RACK = {
-  // Quantas peças penduradas (o modelo se repete se houver menos no catálogo).
-  garmentCount: 8,
-
   // Altura da imagem da peça em px: fração da altura da tela, com limites.
-  garmentHeight: { viewport: 0.5, min: 300, max: 480 },
+  garmentHeight: { viewport: 0.52, min: 300, max: 500 },
 
   // Largura de cada "slot" no trilho, em múltiplos de W.
   // rest: em repouso (de perfil, levemente sobrepostas)
@@ -21,7 +18,7 @@ export const RACK = {
   //  topProfile: borda superior da madeira ao longo da largura (fração da altura),
   //    para que cada gancho apoie exatamente sobre o galho ondulado.
   bar: {
-    src: '/perchero/rama.png',
+    src: '/perchero/rama.webp',
     width: 2059,
     height: 190,
     usable: [0.06, 0.94],

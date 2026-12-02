@@ -1,97 +1,50 @@
 # VIVRA VERRA — tienda online
 
-Tienda de indumentaria con cápsulas artísticas de edición limitada, creadas con distintos artistas. Nace en Pipa, Brasil, con raíces argentinas. La web tiene que sentirse como recorrer una tienda física y una revista de arte independiente, no como un e-commerce de plantilla.
+Marca de indumentaria nacida en Pipa, Brasil. Hace cápsulas artísticas de edición limitada con distintos artistas. El brief completo está en `docs/BRIEF.md` y las referencias visuales en `docs/referencias/`.
 
-## Reglas que no se negocian
+## Reglas
 
-- **Toda la interfaz y los textos visibles van en portugués de Brasil.** El código, los comentarios y los nombres de variables pueden estar en inglés o portugués.
-- **El perchero interactivo es el protagonista.** Ninguna decisión puede restarle protagonismo.
-- **Las prendas nunca van en tarjetas de e-commerce.** Se muestran como prendas colgadas o en listas editoriales de texto.
-- **Precios en reales**, formateados con `Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })`.
+- **Interfaz en portugués de Brasil** y precios en BRL (`brl()` en `src/lib/catalog.js`).
+- **El perchero de la Home es el diferencial.** No se agregan banners ni pantallas de bienvenida.
+- **Nada de cards genéricas de e-commerce.** Los modelos se presentan como polaroids.
+- **Fuera de alcance del MVP:** cuentas de usuario, favoritos, reseñas, newsletter, descuentos y recomendaciones. Por ahora no hay pagos reales: el checkout es simulado.
 
-## Marca (brandbook 2026)
+## Arquitectura
 
-### Paleta — sin grises
+- React 18 + Vite. Sin librerías de UI ni router externo: el router propio está en `src/lib/router.jsx`.
+- Rutas: `/`, `/capsulas`, `/capsulas/:id` y `/sobre-nos`. En Vercel, `vercel.json` reescribe todas las rutas a `index.html`.
+- **Producto y sacola son paneles laterales**, no páginas. El estado global vive en `src/lib/store.jsx`: sacola en `localStorage`, producto abierto y panel de la sacola.
+- **Fuente única de datos:** `src/data/catalog.js`, con la jerarquía Cápsula → Modelo → Variante de color → Talle → Stock. El perchero, las polaroids, el panel y la sacola leen de ahí; no se duplican datos en los componentes.
+- **Una cápsula nueva** se agrega en `CAPSULES` y su página se crea sola. Para una edición especial: `type: 'edicao-especial'` y `partner`.
 
-| Nombre | Hex | Uso |
-|---|---|---|
-| Verde Profundo | `#052520` | Tinta principal, textos, barra del perchero |
-| Verde Bosque | `#025951` | Color principal, botones de acción |
-| Azul Océano | `#275687` | Anotaciones manuscritas, como tinta de bolígrafo |
-| Celeste Cielo | `#8BABBF` | Secundario |
-| Arena Dorada | `#E9D7A9` | Fondos y bandas |
-| Marfil | `#FEF7DA` | Fondo principal |
+## Perchero
 
-Ningún color gris. Los tonos neutros se tiñen de verde o de arena.
+Lo arma `src/components/Rack.jsx` + `Garment.jsx`. Todas las medidas y tiempos están en `src/config/rack.js`. Hay que conservar su funcionamiento:
 
-### Tipografía
+- **Repouso:** cada prenda está de perfil, con un PNG de perfil real. Al activarse gira en Y hasta mostrar el dorso; el cambio de imagen ocurre a mitad del giro.
+- **Anclaje:** el punto fijo es el gancho (`IMAGE_FORMAT.anchor`), y los ganchos siguen la ondulación de la rama (`bar.topProfile`).
+- **Hover:** se calcula sobre el layout final (`hitTest`), así el movimiento de las prendas nunca activa otra.
+- **Clic, toque y teclado:**
+  - Desktop: el clic abre el panel.
+  - Mobile: el primer toque muestra el dorso; el segundo abre el panel.
+  - Teclado: el foco activa la prenda y Enter la abre.
+- **Imágenes:** 624 × 822 px, transparentes, con el gancho en el mismo lugar en todas.
 
-- **Hanken Grotesk** (300 / 400 / 700) para textos e información. Los títulos van en 300, grandes y con letter-spacing negativo.
-- **Just Me Again Down Here** (Google Fonts) para notas a mano, detalles y anotaciones, en Azul Océano.
+## Imágenes provisorias
 
-### Recursos gráficos
+- **Prendas:** en las variantes con `placeholder: true`, la imagen se generó recoloreando la remera lavanda real (script en el historial del repo). Hay que reemplazarlas por las fotos reales en `/public/prendas/`.
+- **Fondos de polaroids y portadas:** son paisajes SVG que salen de `theme` en `src/lib/landscape.js`. Se reemplazan con `polaroidBackground` y `cover`.
 
-- Textura sutil de papel en el fondo.
-- Flechas dibujadas a mano en SVG.
-- Sellos tipo estampilla con borde picado: "Made in Pipa", "Feito com propósito".
-- Íconos de línea: ola, sol, caracol, concha, palmera, mano shaka, estrella de mar.
-- Mucho espacio negativo.
+## Marca
 
-### Evitar
-
-Gradientes, sombras marcadas, bordes muy redondeados (máximo 2px), botones de más, estética corporativa o de lujo, y decoración que compita con las prendas.
-
-### Tono de voz
-
-Cercano, divertido, inspirador y minimalista. Frases de la marca:
-
-- "This is not just a t-shirt."
-- "Designed to disappear."
-- "Quando acaba, não volta."
-- "Produzimos pouco. Com intenção."
-- "Cada cápsula é uma história."
-- "Qui vivra verra."
-
-## Técnica
-
-- React + Vite, con JavaScript o TypeScript, sin librerías de UI.
-- Animaciones con CSS: transforms 3D con `perspective` y `rotateY`. Nada de WebGL ni Three.js.
-- **Todos los datos en un solo archivo editable**, `src/data/catalog.js`: productos, cápsulas, ediciones especiales, artistas, precios, stock por color y talle, e imágenes.
-- **Imágenes de cada producto, por color:** `{ profile, front, back, details: [] }`. Si un valor es `null`, se usa un placeholder SVG de remera blanca generado en código.
-- **PNG transparentes en proporción 300 × 340**, con la prenda centrada y los hombros a ~10 % del borde superior. Reemplazar un placeholder por un PNG no debe requerir tocar ningún componente.
-- La sacola se guarda en `localStorage`, envuelto en try/catch.
-- El checkout es simulado: no hay pasarela de pago real.
-- Diseño responsive. Los objetivos táctiles miden 44px como mínimo y los inputs, 16px. Respetar `prefers-reduced-motion`.
-
-## Perchero: decisiones que ya funcionaron (prototipo previo)
-
-1. **Estructura en capas de cada prenda:**
-   - un *slot* angosto en el flujo flex;
-   - dentro, un contenedor que balancea con el scroll, con el pivote en el gancho;
-   - dentro, un contenedor que balancea al hover;
-   - dentro, el que gira en Y.
-
-   El gancho queda fijo y los hombros giran con la prenda.
-2. **Perfil = imagen frontal girada** (`rotateY(-74deg)`, con `perspective` de unos 760px en el padre) más un pequeño ángulo aleatorio por prenda para que no se vean idénticas. Si existe un PNG de perfil, se muestra en reposo y se funde con la frontal al girar.
-3. **Abrir espacio animando el `flex-basis` del slot:** unos 60px en reposo, 330px cuando la prenda está activa y 88px para las vecinas.
-4. **El área de hover es el slot, no la imagen.** La imagen tiene `pointer-events: none`; si no, al pasar el cursor por encima se activa la prenda vecina.
-5. **Pista centrada con `margin: 0 auto`** cuando entra en pantalla. Así la prenda activa se abre hacia los dos lados y no se escapa del cursor.
-6. **Balanceo al desplazar:** guardar la velocidad del scroll en una variable CSS `--sway` y aplicar `transition` con un cubic-bezier que tenga rebote. Leve, como máximo ±7°.
-7. **Desktop:** la rueda vertical se convierte en scroll horizontal hasta llegar al borde del perchero; también se puede arrastrar con el mouse y usar flechas dibujadas.
-8. **Mobile:** padding lateral de `50vw` y, cuando el scroll se detiene (unos 140 ms), activar la prenda más cercana al centro y centrarla por cálculo. Un toque sobre la prenda activa abre el producto.
-9. **Filtro por cápsula:** las prendas salen escalonadas y entran deslizándose, como si las volvieran a colgar.
-10. **Debajo de la prenda activa** aparecen el nombre, la cápsula (en letra manuscrita) y el precio.
-
-## Contenido
-
-- **Cápsulas:**
-  - #001 Altinha — artista Tute Design.
-  - #002 Latinoamérica Raíz — artista @cataclism0.
-  - #003 Rincões de Pipa — en desarrollo; el filtro dice "Surfing".
-- **Ediciones especiales:** colaboraciones con otras marcas y proyectos, como sección propia.
-- **Imágenes:** por ahora, solo remeras blancas sin estampar. Los textos que todavía no estén definidos se marcan como provisorios.
+- **Fondo:** papel `#F7F3EA`. **Tinta:** Verde Profundo `#052520`. **Acentos:** Verde Bosque `#025951` y Azul Océano `#275687`.
+- **Sin grises puros:** los neutros van teñidos de arena o verde.
+- **Tipografía:** Hanken Grotesk, y "Just Me Again Down Here" solo para detalles puntuales.
+- **Estilo editorial:** títulos grandes en mayúsculas con el número en superíndice, frases-manifiesto y mucho espacio negativo.
+- **Evitar:** gradientes en la interfaz, sombras, bordes redondeados (máximo 2px) y botones de más.
 
 ## Cómo trabajar
 
-- Antes de dar algo por terminado, levantar el servidor de desarrollo y revisar en el navegador (desktop y mobile) que el perchero funcione.
-- Construir en etapas: primero el perchero, después el resto.
+- `npm run dev` para desarrollo y `npm run build` antes de subir.
+- Revisar en 390px y en 1440px.
+- Subir los cambios a `main`: Vercel publica solo en `vivra-verra.vercel.app`.

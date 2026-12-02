@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Garment from './Garment.jsx';
 import { RACK } from '../config/rack.js';
-import { garments as catalog, IMAGE_FORMAT } from '../data/catalog.js';
+import { IMAGE_FORMAT } from '../data/catalog.js';
+import { brl, capsuleShort, getCapsule, isSoldOut } from '../lib/catalog.js';
 
 // Gerador pseudoaleatório determinístico (mesma "bagunça" a cada carga).
 function seeded(i) {
@@ -19,7 +20,7 @@ function slotWidths(count, active, W) {
   });
 }
 
-function useGarmentSize() {
+function useGarmentSize(n) {
   const calc = () => {
     const { viewport, min, max } = RACK.garmentHeight;
     const vh = window.innerHeight;
@@ -27,7 +28,6 @@ function useGarmentSize() {
     let H = Math.min(max, Math.max(min, vh * viewport));
     // No desktop, garantir que o perchero aberto caiba na largura.
     const ratio = IMAGE_FORMAT.width / IMAGE_FORMAT.height;
-    const n = RACK.garmentCount;
     const { rest, neighbor, active } = RACK.spacing;
     const [u0, u1] = RACK.bar.usable;
     const openUnits = ((n - 3) * rest + 2 * neighbor + active + 2 * RACK.barOverhang) / (u1 - u0);
@@ -40,7 +40,7 @@ function useGarmentSize() {
     const onResize = () => setSize(calc());
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [n]);
   return size;
 }
 
@@ -65,24 +65,28 @@ function usePreload(srcs) {
   return ready;
 }
 
-export default function Rack() {
-  const { H, W } = useGarmentSize();
-  const count = RACK.garmentCount;
+// entries: [{ model, variant }] — uma peça pendurada por modelo.
+// onOpen(index): abre o detalhe (clique no desktop, segundo toque no mobile, Enter no teclado).
+export default function Rack({ entries, onOpen, onReady }) {
+  const count = entries.length;
+  const { H, W } = useGarmentSize(count);
 
   const items = useMemo(
     () =>
-      Array.from({ length: count }, (_, i) => ({
-        garment: catalog[i % catalog.length],
+      entries.map((e, i) => ({
+        ...e,
+        capsule: getCapsule(e.model.capsuleId),
         jitter: { rotateY: seeded(i) * 2 * RACK.jitter.rotateY, tilt: seeded(i + 50) * 2 * RACK.jitter.tilt },
       })),
-    [count]
+    [entries]
   );
 
   const srcs = useMemo(
-    () => [RACK.bar.src, ...new Set(catalog.flatMap((g) => [g.images.profile, g.images.back].filter(Boolean)))],
-    []
+    () => [RACK.bar.src, ...new Set(entries.flatMap((e) => [e.variant.images.profile, e.variant.images.back].filter(Boolean)))],
+    [entries]
   );
   const ready = usePreload(srcs);
+  useEffect(() => { if (ready) onReady?.(); }, [ready]);
 
   const [active, setActive] = useState(null);
   const [leaving, setLeaving] = useState(null);
@@ -195,10 +199,24 @@ export default function Rack() {
     changeActive(null);
   };
 
-  // Toque (mobile): toca para girar; toca de novo para soltar.
+  // Desktop: o hover já girou a peça, o clique abre o detalhe.
+  // Touch: primeiro toque gira e mostra as costas; segundo toque abre.
   const onTap = (i) => {
-    if (window.matchMedia('(hover: hover)').matches) return;
-    changeActive(activeRef.current === i ? null : i);
+    if (window.matchMedia('(hover: hover)').matches || activeRef.current === i) {
+      changeActive(i);
+      onOpen?.(i);
+      return;
+    }
+    changeActive(i);
+  };
+  const onKey = (i, e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      changeActive(i);
+      onOpen?.(i);
+    } else if (e.key === 'Escape') {
+      changeActive(null);
+    }
   };
 
   // Em telas estreitas o perchero rola: começa centralizado.
@@ -253,7 +271,7 @@ export default function Rack() {
   };
 
   return (
-    <main className="vv-page" data-ready={ready}>
+    <div className="vv-rack" data-ready={ready}>
       <div className="vv-stage" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
         <div
           className="vv-rail"
@@ -266,22 +284,26 @@ export default function Rack() {
           <div className="vv-track">
             {items.map((it, i) => (
               <Garment
-                key={i}
+                key={it.model.id}
                 index={i}
-                garment={it.garment}
+                images={it.variant.images}
+                name={it.model.name}
+                meta={it.capsule ? capsuleShort(it.capsule) : ''}
+                price={isSoldOut(it.model) ? 'Esgotado' : brl(it.model.price)}
                 jitter={it.jitter}
                 swing={swings[i] || 0}
                 basis={widths(active)[i]}
                 drop={branchTopAt(slotCenters[i]) + hookSink}
                 state={i === active ? 'active' : i === leaving ? 'leaving' : 'rest'}
-                label={`Camiseta ${i + 1}`}
+                label={`${it.model.name}, ${it.capsule ? capsuleShort(it.capsule) : ''}, ${isSoldOut(it.model) ? 'esgotado' : brl(it.model.price)}`}
                 onTap={onTap}
+                onKey={onKey}
                 onFocus={(idx, e) => e.target.matches(':focus-visible') && changeActive(idx)}
               />
             ))}
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
